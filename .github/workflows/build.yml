@@ -1,0 +1,49 @@
+name: Build HelloWatch
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Create Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned - Sideloadly signs it later)
+        run: |
+          xcodebuild \
+            -project HelloWatch.xcodeproj \
+            -scheme HelloWatch \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/HelloWatch.app"
+          if [ ! -d "$APP/Watch/HelloWatchWatch.app" ]; then
+            echo "ERROR: the watch app was not put inside the iPhone app"
+            find "$APP" -maxdepth 3
+            exit 1
+          fi
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry ../HelloWatch.ipa Payload)
+          ls -lh HelloWatch.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelloWatch-ipa
+          path: HelloWatch.ipa
